@@ -98,8 +98,17 @@ async def seed():
             ("OOP & Classes", "oop"),
             ("Math", "math"),
         ]
-        topic_entities = [ProblemTopic(name=name, slug=slug) for name, slug in standard_topics]
-        session.add_all(topic_entities)
+        # Alembic migration b3f81e2d4c99 may already have inserted these topics: reuse them
+        existing_topics = {
+            t.slug: t for t in (await session.execute(select(ProblemTopic))).scalars().all()
+        }
+        topic_entities = []
+        for name, slug in standard_topics:
+            topic = existing_topics.get(slug)
+            if topic is None:
+                topic = ProblemTopic(name=name, slug=slug)
+                session.add(topic)
+            topic_entities.append(topic)
         await session.flush()
         topic_loops = next(t for t in topic_entities if t.slug == "loops")
         topic_recursion = next(t for t in topic_entities if t.slug == "recursion")

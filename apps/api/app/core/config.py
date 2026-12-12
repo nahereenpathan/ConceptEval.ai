@@ -5,7 +5,9 @@ Loads strongly-typed settings from environment variables and .env files using Py
 
 from pathlib import Path
 from typing import List, Optional, Union
-from pydantic import Field, field_validator
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,6 +31,27 @@ def _resolve_canonical_sqlite_url(url: str) -> str:
             abs_db = (root_dir / rel_clean).resolve()
             return f"{prefix}:///{abs_db.as_posix()}"
     return url
+
+
+def _postgres_url_for_driver(url: str, driver: str) -> str:
+    """Rewrite a hosted Postgres URL (e.g. Neon's postgresql://...?sslmode=require) for a SQLAlchemy driver.
+
+    asyncpg takes ``ssl`` instead of ``sslmode`` and rejects ``channel_binding``; psycopg2 is the reverse.
+    """
+    parts = urlsplit(url)
+    if parts.scheme.split("+")[0] not in ("postgres", "postgresql"):
+        return url
+    query = []
+    for key, value in parse_qsl(parts.query):
+        if key == "channel_binding":
+            continue
+        if driver == "asyncpg" and key == "sslmode":
+            key = "ssl"
+        elif driver != "asyncpg" and key == "ssl":
+            key = "sslmode"
+        query.append((key, value))
+    scheme = "postgresql+asyncpg" if driver == "asyncpg" else "postgresql"
+    return urlunsplit((scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
 class Settings(BaseSettings):
@@ -81,6 +104,16 @@ class Settings(BaseSettings):
     @classmethod
     def normalize_database_url(cls, v: str) -> str:
         return _resolve_canonical_sqlite_url(v)
+
+    @model_validator(mode="after")
+    def adapt_postgres_urls(self) -> "Settings":
+        """Accept one plain Postgres URL: derive the async app URL and the sync Alembic URL from it."""
+        if not self.DATABASE_URL.startswith("sqlite"):
+            if self.DATABASE_URL_SYNC.startswith("sqlite"):
+                self.DATABASE_URL_SYNC = self.DATABASE_URL
+            self.DATABASE_URL = _postgres_url_for_driver(self.DATABASE_URL, "asyncpg")
+            self.DATABASE_URL_SYNC = _postgres_url_for_driver(self.DATABASE_URL_SYNC, "psycopg2")
+        return self
 
     # Redis & Celery
     REDIS_URL: str = "redis://localhost:6379/0"
