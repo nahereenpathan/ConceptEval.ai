@@ -50,7 +50,8 @@ def _postgres_url_for_driver(url: str, driver: str) -> str:
         elif driver != "asyncpg" and key == "ssl":
             key = "sslmode"
         query.append((key, value))
-    scheme = "postgresql+asyncpg" if driver == "asyncpg" else "postgresql"
+    # SQLAlchemy 2.1 maps a bare postgresql:// URL to psycopg 3; this project ships psycopg2
+    scheme = "postgresql+asyncpg" if driver == "asyncpg" else "postgresql+psycopg2"
     return urlunsplit((scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
