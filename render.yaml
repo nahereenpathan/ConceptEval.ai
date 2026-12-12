@@ -8,7 +8,7 @@ services:
     plan: free
     dockerfilePath: ./apps/api/Dockerfile
     dockerContext: .
-    dockerCommand: sh -c "cd /workspace && alembic upgrade head && cd apps/api && python scripts/seed_data.py && python scripts/import_comprehensive_catalog.py && exec uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*'"
+    dockerCommand: sh /workspace/apps/api/scripts/render_start.sh
     healthCheckPath: /healthz
     envVars:
       - key: APP_ENV
