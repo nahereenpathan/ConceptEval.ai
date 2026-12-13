@@ -90,7 +90,10 @@ export default function ProblemWorkspace({ currentUser, onOpenAuth }) {
       .then((res) => {
         if (!isMounted) return;
         if (res?.languages && Array.isArray(res.languages) && res.languages.length > 0) {
-          setLanguages(res.languages);
+          // The API reports availability as `is_available`; the UI reads `available`
+          setLanguages(
+            res.languages.map((l) => ({ ...l, available: l.available ?? l.is_available ?? true }))
+          );
         }
       })
       .catch((err) => {
@@ -171,7 +174,13 @@ export default function ProblemWorkspace({ currentUser, onOpenAuth }) {
 
       // If backend returns supported_languages for this problem, update available languages
       if (Array.isArray(data.supported_languages) && data.supported_languages.length > 0) {
-        setLanguages(data.supported_languages);
+        // supported_languages is a list of ids (e.g. ["python", "java"]): keep the full
+        // language objects for those ids instead of replacing them with bare strings
+        const supportedIds = data.supported_languages.map((l) => (typeof l === 'string' ? l : l.id));
+        setLanguages((prev) => {
+          const filtered = prev.filter((l) => supportedIds.includes(l.id));
+          return filtered.length > 0 ? filtered : prev;
+        });
       }
 
       // Initialize code for currently selected language
