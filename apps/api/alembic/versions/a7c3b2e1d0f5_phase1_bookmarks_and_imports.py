@@ -126,10 +126,15 @@ def upgrade() -> None:
         for row in bind.execute(sa.text("SELECT problem_version_id, topic_id FROM problem_topic_assignments")).fetchall()
     }
 
+    # The two version ids below come from the original dev database; skip them on a fresh database
+    existing_versions = {
+        str(row[0]) for row in bind.execute(sa.text("SELECT id FROM problem_versions")).fetchall()
+    }
+
     topic_assignments = []
     if 'loops' in all_topics:
         pair = ('87a50837-40af-4d7d-b4c2-5e5ca8c8bb2a', all_topics['loops'])
-        if pair not in existing_assignments:
+        if pair not in existing_assignments and pair[0] in existing_versions:
             topic_assignments.append({
                 'id': str(uuid.uuid4()),
                 'problem_version_id': pair[0],
@@ -138,7 +143,7 @@ def upgrade() -> None:
 
     if 'recursion' in all_topics:
         pair = ('dce7e7bc-c459-403c-8319-fd21c68d309e', all_topics['recursion'])
-        if pair not in existing_assignments:
+        if pair not in existing_assignments and pair[0] in existing_versions:
             topic_assignments.append({
                 'id': str(uuid.uuid4()),
                 'problem_version_id': pair[0],
